@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- Balises Mobile / PWA pour une expérience d'onglet ou d'app sur smartphone -->
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Métaux CHF">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Suivi des Métaux Précieux & Industriels (CHF/kg)</title>
+    <!-- Chargement de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configuration de Tailwind pour le thème sombre et la police Inter -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            925: '#0c121e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Police Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chargement de Chart.js pour le graphique interactif -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        /* Barres de défilement discrètes pour le journal d'alertes */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        
+        /* Animation douce pour les flashs de mise à jour des prix */
+        @keyframes flashUp {
+            0% { background-color: rgba(16, 185, 129, 0.25); }
+            100% { background-color: transparent; }
+        }
+        @keyframes flashDown {
+            0% { background-color: rgba(244, 63, 94, 0.25); }
+            100% { background-color: transparent; }
+        }
+        .flash-up { animation: flashUp 0.9s ease-out; }
+        .flash-down { animation: flashDown 0.9s ease-out; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Conteneur de notifications Toast (en haut à droite) -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- En-tête principal -->
+    <header class="border-b border-slate-800/80 bg-slate-925/90 backdrop-blur sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <!-- Logo / Icône -->
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20 text-slate-950 font-bold text-lg shrink-0">
+                    Au
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2 flex-wrap">
+                        Tableau de Bord Métaux
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">CHF / kg</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 mt-0.5">
+                        Cours de référence : <span class="text-slate-200 font-medium">décembre 2026</span> (marchés fermés le week-end) • 
+                        <span id="statusIndicator" class="inline-flex items-center gap-1.5 text-amber-400 font-medium">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Mode Référence
+                        </span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Barre de contrôle de simulation -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="toggleSimBtn" onclick="toggleSimulation()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors cursor-pointer">
+                    <svg id="simIconPlay" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/></svg>
+                    <svg id="simIconPause" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25v13.5m-7.5-13.5v13.5"/></svg>
+                    <span id="simBtnText">Démarrer la simulation</span>
+                </button>
+                <button onclick="simulateTick(true)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 transition-colors cursor-pointer">
+                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/></svg>
+                    Simuler un tick
+                </button>
+                <button onclick="resetReferencePrices()" title="Réinitialiser aux cours de décembre 2026" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200 hover:border-slate-700 transition-colors cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                    Réinit.
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenu principal -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1 w-full">
+
+        <!-- 1. Cartes KPI des 5 métaux -->
+        <section>
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">Cours Spot & Alertes Actives</h2>
+                <span class="text-xs text-slate-500">1 once troy = 31.1035 g • Dernière mise à jour : <span id="lastUpdatedTime" class="text-slate-300 tabular-nums">--:--:--</span></span>
+            </div>
+            <div id="cardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                <!-- Injecté dynamiquement par JavaScript -->
+            </div>
+        </section>
+
+        <!-- 2. Graphique interactif (Chart.js) & Journal d'alertes -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Graphique -->
+            <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+                <div class="flex flex-col gap-3 mb-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 id="chartTitle" class="text-base font-semibold text-white">Évolution sur 30 jours (historique simulé cohérent)</h2>
+                                <span id="chartPeriodBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 tabular-nums"></span>
+                            </div>
+                            <p class="text-xs text-slate-400" id="chartSubtitle">Comparaison normalisée en base 100 (début de période = 100)</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800" id="chartFilterButtons">
+                            <button onclick="setChartMode('BASE100')" data-mode="BASE100" class="chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer bg-slate-800 text-white">Base 100</button>
+                            <button onclick="setChartMode('XAU')" data-mode="XAU" class="chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200">Or</button>
+                            <button onclick="setChartMode('XAG')" data-mode="XAG" class="chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200">Argent</button>
+                            <button onclick="setChartMode('XPT')" data-mode="XPT" class="chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200">Platine</button>
+                            <button onclick="setChartMode('XPD')" data-mode="XPD" class="chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200">Palladium</button>
+                            <button onclick="setChartMode('XCU')" data-mode="XCU" class="chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200">Cuivre</button>
+                        </div>
+                    </div>
+                    <!-- Sélecteur de durée (30j, 3 mois, 6 mois, 1 an, 5 ans, 10 ans, 20 ans) -->
+                    <div class="flex flex-wrap items-center gap-1.5 bg-slate-950/70 p-1 rounded-xl border border-slate-800/80 w-fit" id="timeframeButtons">
+                        <button onclick="setTimeframe('30D')" data-tf="30D" class="tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer bg-amber-500/20 text-amber-400 border border-amber-500/30">30j</button>
+                        <button onclick="setTimeframe('3M')" data-tf="3M" class="tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200 border border-transparent">3 mois</button>
+                        <button onclick="setTimeframe('6M')" data-tf="6M" class="tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200 border border-transparent">6 mois</button>
+                        <button onclick="setTimeframe('1Y')" data-tf="1Y" class="tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200 border border-transparent">1 an</button>
+                        <button onclick="setTimeframe('5Y')" data-tf="5Y" class="tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200 border border-transparent">5 ans</button>
+                        <button onclick="setTimeframe('10Y')" data-tf="10Y" class="tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200 border border-transparent">10 ans</button>
+                        <button onclick="setTimeframe('20Y')" data-tf="20Y" class="tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200 border border-transparent">20 ans</button>
+                    </div>
+                </div>
+                <div class="relative flex-1 min-h-[280px] w-full">
+                    <canvas id="metalsChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Journal des alertes déclenchées -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col max-h-[420px] lg:max-h-none">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-base font-semibold text-white">Journal d'Alertes</h2>
+                        <span id="alertLogCount" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+                    </div>
+                    <button onclick="clearAlertLogs()" class="text-xs text-slate-400 hover:text-rose-400 transition-colors cursor-pointer">Vider</button>
+                </div>
+                <div id="alertLogsList" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                    <!-- État vide par défaut -->
+                    <div class="text-center py-10 text-slate-500 text-xs">
+                        <svg class="w-8 h-8 mx-auto mb-2 opacity-40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/></svg>
+                        Aucune alerte déclenchée.<br>Configurez un seuil ou lancez la simulation.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. Tableau récapitulatif & Calculateur d'enveloppe -->
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <!-- Tableau récapitulatif -->
+            <div class="xl:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col">
+                <div class="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-semibold text-white">Récapitulatif détaillé des cours</h2>
+                        <p class="text-xs text-slate-400">Sources : Gold Avenue, Raiffeisen / Or.fr, Prometall (LME Spot)</p>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400 bg-slate-950/50">
+                                <th class="py-3 px-4 font-semibold">Métal</th>
+                                <th class="py-3 px-4 font-semibold text-right">CHF / kg</th>
+                                <th class="py-3 px-4 font-semibold text-right">CHF / once</th>
+                                <th class="py-3 px-4 font-semibold text-right">CHF / g</th>
+                                <th class="py-3 px-4 font-semibold text-right">Variation réf.</th>
+                                <th class="py-3 px-4 font-semibold text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summaryTableBody" class="divide-y divide-slate-800/70 text-sm">
+                            <!-- Injecté dynamiquement -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Calculateur rapide d'équivalence de panier -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+                <h2 class="text-base font-semibold text-white mb-1">Calculateur d'enveloppe</h2>
+                <p class="text-xs text-slate-400 mb-4">Estimez le poids physique équivalent pour un budget en CHF.</p>
+                
+                <div class="mb-4">
+                    <label for="budgetInput" class="block text-xs font-medium text-slate-300 mb-1.5">Montant à investir (CHF)</label>
+                    <div class="relative">
+                        <input id="budgetInput" type="number" min="1" step="100" value="10000" oninput="updateCalculator()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500">
+                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">CHF</span>
+                    </div>
+                    <!-- Raccourcis rapides -->
+                    <div class="flex gap-1.5 mt-2">
+                        <button onclick="setBudget(5000)" class="flex-1 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer">5 000</button>
+                        <button onclick="setBudget(10000)" class="flex-1 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer">10 000</button>
+                        <button onclick="setBudget(25000)" class="flex-1 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer">25 000</button>
+                        <button onclick="setBudget(81000)" class="flex-1 py-1 text-[11px] font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer">81 000</button>
+                    </div>
+                </div>
+
+                <div id="calculatorResults" class="space-y-2 flex-1">
+                    <!-- Injecté dynamiquement -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Pied de page -->
+    <footer class="border-t border-slate-800/80 py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500">
+        Données de référence : décembre 2026 (cours indicatifs au comptant sans primes de frappe ni TVA). Les alertes sont enregistrées localement dans votre navigateur (<code class="text-slate-400">localStorage</code>).
+    </footer>
+
+    <!-- Modale de paramétrage des alertes & édition manuelle du cours -->
+    <div id="alertModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <span id="modalColorDot" class="w-3 h-3 rounded-full"></span>
+                    <h3 id="modalTitle" class="text-lg font-bold text-white">Paramétrer l'alerte</h3>
+                </div>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <!-- Cours actuel (modifiable manuellement pour test) -->
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+                    <label for="modalCurrentPrice" class="block text-xs font-medium text-slate-400 mb-1">Cours actuel en CHF/kg (modifiable pour test)</label>
+                    <div class="flex gap-2">
+                        <input id="modalCurrentPrice" type="number" step="0.01" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500/50">
+                        <button onclick="applyManualPrice()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-500/20 text-sky-400 border border-sky-500/30 hover:bg-sky-500/30 cursor-pointer">Appliquer</button>
+                    </div>
+                </div>
+
+                <!-- Interrupteur d'activation de l'alerte -->
+                <label class="flex items-center justify-between p-3 bg-slate-850 rounded-xl border border-slate-800 cursor-pointer">
+                    <span class="text-sm font-medium text-slate-200">Activer la surveillance des seuils</span>
+                    <input id="modalAlertEnabled" type="checkbox" class="w-5 h-5 accent-amber-500 rounded cursor-pointer">
+                </label>
+
+                <!-- Seuil d'achat (<=) -->
+                <div>
+                    <label for="modalBuyThreshold" class="block text-xs font-medium text-emerald-400 mb-1">Seuil d'ACHAT (alerte si cours ≤ seuil)</label>
+                    <div class="relative">
+                        <input id="modalBuyThreshold" type="number" step="0.01" placeholder="Ex: 98000" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500">
+                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-500">CHF/kg</span>
+                    </div>
+                </div>
+
+                <!-- Seuil de vente (>=) -->
+                <div>
+                    <label for="modalSellThreshold" class="block text-xs font-medium text-rose-400 mb-1">Seuil de VENTE (alerte si cours ≥ seuil)</label>
+                    <div class="relative">
+                        <input id="modalSellThreshold" type="number" step="0.01" placeholder="Ex: 105000" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500/50 focus:border-rose-500">
+                        <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-500">CHF/kg</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 mt-6">
+                <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 cursor-pointer">Annuler</button>
+                <button onclick="saveAlertSettings()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors cursor-pointer">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Constante de conversion : 1 once troy en grammes
+        const TROY_OZ_GRAMS = 31.1035;
+        const STORAGE_KEY_ALERTS = 'metals_dashboard_alerts_chf_v1';
+        const STORAGE_KEY_LOGS = 'metals_dashboard_logs_chf_v1';
+
+        // Données de référence (décembre 2026)
+        const REFERENCE_METALS = [
+            {
+                id: 'XAU',
+                name: 'Or',
+                color: '#f59e0b',
+                priceKg: 101444.21,
+                refVarLabel: '1 sem -1.32% | 1 mois +5.62%',
+                refVarPct: -1.32,
+                source: 'Gold Avenue',
+                defaultBuy: 99000,
+                defaultSell: 104000,
+                volatility: 0.0045
+            },
+            {
+                id: 'XAG',
+                name: 'Argent',
+                color: '#cbd5e1',
+                priceKg: 1186.70,
+                refVarLabel: '1 jour 0.00%',
+                refVarPct: 0.00,
+                source: 'Raiffeisen / Or.fr',
+                defaultBuy: 1150,
+                defaultSell: 1250,
+                volatility: 0.009
+            },
+            {
+                id: 'XPT',
+                name: 'Platine',
+                color: '#38bdf8',
+                priceKg: 38673.81,
+                refVarLabel: '1 jour -0.02%',
+                refVarPct: -0.02,
+                source: 'Or.fr / Raiffeisen',
+                defaultBuy: 37500,
+                defaultSell: 40000,
+                volatility: 0.007
+            },
+            {
+                id: 'XPD',
+                name: 'Palladium',
+                color: '#a855f7',
+                priceKg: 26776.09,
+                refVarLabel: '1 jour +0.58% | 1 mois +12.33%',
+                refVarPct: 0.58,
+                source: 'Gold Avenue',
+                defaultBuy: 25500,
+                defaultSell: 28000,
+                volatility: 0.011
+            },
+            {
+                id: 'XCU',
+                name: 'Cuivre (LME)',
+                color: '#fb923c',
+                priceKg: 10.39,
+                refVarLabel: '1 038.90 CHF / 100 kg',
+                refVarPct: 0.00,
+                source: 'Prometall LME',
+                defaultBuy: 10.00,
+                defaultSell: 11.00,
+                volatility: 0.006
+            }
+        ];
+
+        // État applicatif
+        let metals = REFERENCE_METALS.map(m => ({ ...m, initialPriceKg: m.priceKg, lastDirection: 0 }));
+        let alertsConfig = loadAlerts();
+        let alertLogs = loadAlertLogs();
+        let currentTimeframe = '30D';
+        const TIMEFRAMES = {
+            '30D': { label: '30 jours', points: 30, stepDays: 1 },
+            '3M':  { label: '3 mois', points: 30, stepDays: 3 },
+            '6M':  { label: '6 mois', points: 26, stepDays: 7 },
+            '1Y':  { label: '1 an', points: 24, stepDays: 15 },
+            '5Y':  { label: '5 ans', points: 30, stepDays: 61 },
+            '10Y': { label: '10 ans', points: 40, stepDays: 91 },
+            '20Y': { label: '20 ans', points: 40, stepDays: 182 }
+        };
+        let historyData = generateHistory(currentTimeframe);
+        let chartInstance = null;
+        let currentChartMode = 'BASE100';
+        let simulationInterval = null;
+        let activeModalMetalId = null;
+
+        // Formateurs de nombres suisses (séparateur d'espaces)
+        function formatCHF(val, decimals = 2) {
+            return new Intl.NumberFormat('fr-CH', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            }).format(val).replace(/\u202f|\u00a0/g, ' ');
+        }
+
+        function formatPct(val) {
+            const sign = val > 0 ? '+' : '';
+            return `${sign}${val.toFixed(2)}%`;
+        }
+
+        // Gestion localStorage des alertes
+        function loadAlerts() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_ALERTS);
+                if (raw) return JSON.parse(raw);
+            } catch (e) {}
+            const defaults = {};
+            REFERENCE_METALS.forEach(m => {
+                defaults[m.id] = {
+                    enabled: false,
+                    buy: m.defaultBuy,
+                    sell: m.defaultSell
+                };
+            });
+            return defaults;
+        }
+
+        function saveAlerts() {
+            try {
+                localStorage.setItem(STORAGE_KEY_ALERTS, JSON.stringify(alertsConfig));
+            } catch (e) {}
+        }
+
+        function loadAlertLogs() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_LOGS);
+                if (raw) return JSON.parse(raw);
+        // Génère un historique cohérent selon la période sélectionnée se terminant aux prix actuels
+        function generateHistory(tfKey) {
+            const tf = TIMEFRAMES[tfKey] || TIMEFRAMES['30D'];
+            const labels = [];
+            const now = new Date();
+            for (let i = tf.points - 1; i >= 0; i--) {
+                const d = new Date(now);
+                d.setDate(d.getDate() - (i * tf.stepDays));
+                if (tfKey === '30D' || tfKey === '3M' || tfKey === '6M') {
+                    labels.push(d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }));
+                } else if (tfKey === '1Y') {
+                    labels.push(d.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }));
+                } else {
+                    labels.push(d.getFullYear().toString());
+                }
+            }
+
+            // Tendances annualisées réalistes pour un rendu cohérent sur 5 à 20 ans
+            const annualDrifts = { XAU: 0.085, XAG: 0.055, XPT: 0.025, XPD: 0.065, XCU: 0.045 };
+            const series = {};
+            metals.forEach(m => {
+                const points = new Array(tf.points);
+                points[tf.points - 1] = m.priceKg;
+                const yearsPerStep = tf.stepDays / 365;
+                const stepDrift = (annualDrifts[m.id] || 0.04) * yearsPerStep;
+                const stepVol = m.volatility * Math.sqrt(tf.stepDays) * 1.4;
+                for (let i = tf.points - 2; i >= 0; i--) {
+                    const shock = (Math.random() - 0.5) * stepVol * 2.2;
+                    points[i] = Math.max(points[i + 1] / (1 + stepDrift + shock), 0.1);
+                }
+                series[m.id] = points.map(v => Number(v.toFixed(2)));
+            });
+            return { labels, series };
+        }
+
+        // Vérifie si un métal est en alerte active actuellement
+        function getAlertStatus(metal) {
+            const cfg = alertsConfig[metal.id];
+            if (!cfg || !cfg.enabled) return { state: 'OFF', label: 'Inactive' };
+            if (cfg.buy && metal.priceKg <= cfg.buy) return { state: 'BUY', label: 'Achat atteint' };
+            if (cfg.sell && metal.priceKg >= cfg.sell) return { state: 'SELL', label: 'Vente atteinte' };
+            return { state: 'ON', label: 'Surveillance' };
+        }
+
+        // Rendu des cartes KPI
+        function renderCards() {
+            const container = document.getElementById('cardsGrid');
+            container.innerHTML = metals.map(m => {
+                const priceOz = (m.priceKg / 1000) * TROY_OZ_GRAMS;
+                const priceG = m.priceKg / 1000;
+                const alert = getAlertStatus(m);
+                const diffFromInit = ((m.priceKg - m.initialPriceKg) / m.initialPriceKg) * 100;
+                const displayVar = simulationInterval || Math.abs(diffFromInit) > 0.001 ? diffFromInit : m.refVarPct;
+                const varClass = displayVar > 0 ? 'text-emerald-400' : (displayVar < 0 ? 'text-rose-400' : 'text-slate-400');
+
+                let badgeHtml = `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700/70">Alerte off</span>`;
+                let cardBorder = 'border-slate-800 hover:border-slate-700';
+
+                if (alert.state === 'ON') {
+                    badgeHtml = `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30">Active</span>`;
+                } else if (alert.state === 'BUY') {
+                    badgeHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 animate-pulse">Seuil Achat !</span>`;
+                    cardBorder = 'border-emerald-500/60 shadow-lg shadow-emerald-500/10';
+                } else if (alert.state === 'SELL') {
+                    badgeHtml = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse">Seuil Vente !</span>`;
+                    cardBorder = 'border-rose-500/60 shadow-lg shadow-rose-500/10';
+                }
+
+                const flashClass = m.lastDirection === 1 ? 'flash-up' : (m.lastDirection === -1 ? 'flash-down' : '');
+
+                return `
+                <div class="bg-slate-900 border ${cardBorder} ${flashClass} rounded-2xl p-4 flex flex-col justify-between transition-all duration-200">
+                    <div>
+                        <div class="flex items-start justify-between gap-2 mb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${m.color}"></span>
+                                <div>
+                                    <div class="text-sm font-bold text-white leading-tight">${m.name}</div>
+                                    <div class="text-[11px] font-semibold text-slate-500">${m.id}</div>
+                                </div>
+                            </div>
+                            ${badgeHtml}
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="text-xl font-bold text-white tabular-nums tracking-tight">${formatCHF(m.priceKg)}</div>
+                            <div class="flex items-center justify-between mt-0.5">
+                                <span class="text-[11px] text-slate-400">CHF / kg</span>
+                                <span class="text-xs font-semibold tabular-nums ${varClass}">${formatPct(displayVar)}</span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-800/80 text-[11px]">
+                            <div>
+                                <div class="text-slate-500">CHF / once</div>
+                                <div class="font-medium text-slate-200 tabular-nums">${formatCHF(priceOz)}</div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-slate-500">CHF / g</div>
+                                <div class="font-medium text-slate-200 tabular-nums">${formatCHF(priceG, m.id === 'XCU' ? 4 : 2)}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="openModal('${m.id}')" class="mt-4 w-full py-1.5 px-3 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/></svg>
+                        Alertes / Éditer
+                    </button>
+                </div>`;
+            }).join('');
+
+            // Remettre à zéro le drapeau de flash après rendu
+            metals.forEach(m => m.lastDirection = 0);
+        }
+
+        // Rendu du tableau récapitulatif
+        function renderSummaryTable() {
+            const tbody = document.getElementById('summaryTableBody');
+            tbody.innerHTML = metals.map(m => {
+                const priceOz = (m.priceKg / 1000) * TROY_OZ_GRAMS;
+                const priceG = m.priceKg / 1000;
+                return `
+                <tr class="hover:bg-slate-800/40 transition-colors">
+                    <td class="py-3 px-4">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 rounded-full" style="background:${m.color}"></span>
+                            <div>
+                                <div class="font-semibold text-white">${m.name} <span class="text-xs font-normal text-slate-500">(${m.id})</span></div>
+                                <div class="text-[11px] text-slate-500">${m.source}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 text-right font-semibold text-white tabular-nums">${formatCHF(m.priceKg)}</td>
+                    <td class="py-3 px-4 text-right text-slate-300 tabular-nums">${formatCHF(priceOz)}</td>
+                    <td class="py-3 px-4 text-right text-slate-300 tabular-nums">${formatCHF(priceG, m.id === 'XCU' ? 4 : 2)}</td>
+                    <td class="py-3 px-4 text-right text-xs text-slate-400">${m.refVarLabel}</td>
+                    <td class="py-3 px-4 text-center">
+                        <button onclick="openModal('${m.id}')" class="text-xs font-medium text-amber-400 hover:text-amber-300 cursor-pointer">Configurer</button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        // Calculateur d'enveloppe
+        function setBudget(amount) {
+            document.getElementById('budgetInput').value = amount;
+            updateCalculator();
+        }
+
+        function updateCalculator() {
+            const budget = parseFloat(document.getElementById('budgetInput').value) || 0;
+            const container = document.getElementById('calculatorResults');
+            container.innerHTML = metals.map(m => {
+                const kg = budget / m.priceKg;
+                const oz = (kg * 1000) / TROY_OZ_GRAMS;
+                return `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/80">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full" style="background:${m.color}"></span>
+                        <span class="text-xs font-semibold text-slate-200">${m.name}</span>
+                    </div>
+                    <div class="text-right tabular-nums">
+                        <div class="text-xs font-bold text-white">${kg < 1 ? (kg * 1000).toFixed(1) + ' g' : kg.toFixed(3) + ' kg'}</div>
+                        <div class="text-[11px] text-slate-500">${oz.toFixed(2)} onces</div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        // Journal des alertes & Toast notifications
+        function renderAlertLogs() {
+            const list = document.getElementById('alertLogsList');
+            const count = document.getElementById('alertLogCount');
+            count.textContent = alertLogs.length;
+
+            if (alertLogs.length === 0) {
+                list.innerHTML = `
+                <div class="text-center py-10 text-slate-500 text-xs">
+                    <svg class="w-8 h-8 mx-auto mb-2 opacity-40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/></svg>
+                    Aucune alerte déclenchée.<br>Configurez un seuil ou lancez la simulation.
+                </div>`;
+                return;
+            }
+
+            list.innerHTML = alertLogs.map(log => {
+                const isBuy = log.type === 'BUY';
+                const accent = isBuy ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-rose-500/40 bg-rose-500/10';
+                const textCol = isBuy ? 'text-emerald-400' : 'text-rose-400';
+                return `
+                <div class="p-3 rounded-xl border ${accent} text-xs">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold ${textCol}">${isBuy ? 'ACHAT' : 'VENTE'} • ${log.metalName} (${log.metalId})</span>
+                        <span class="text-[10px] text-slate-400 tabular-nums">${log.time}</span>
+                    </div>
+                    <div class="text-slate-200 tabular-nums">
+                        Cours : <strong>${formatCHF(log.price)} CHF/kg</strong> (seuil : ${formatCHF(log.threshold)})
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function clearAlertLogs() {
+            alertLogs = [];
+            saveAlertLogs();
+            renderAlertLogs();
+        }
+
+        function showToast(title, message, type) {
+            const container = document.getElementById('toastContainer');
+            const isBuy = type === 'BUY';
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto p-3.5 rounded-xl border shadow-xl backdrop-blur-md transition-all duration-300 ${isBuy ? 'bg-slate-900/95 border-emerald-500/50' : 'bg-slate-900/95 border-rose-500/50'}`;
+            el.innerHTML = `
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-bold ${isBuy ? 'text-emerald-400' : 'text-rose-400'}">${title}</div>
+                        <div class="text-xs text-slate-200 mt-0.5 tabular-nums">${message}</div>
+                    </div>
+                    <button onclick="this.parentElement.parentElement.remove()" class="text-slate-400 hover:text-white cursor-pointer">&times;</button>
+                </div>`;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 5000);
+        }
+
+        // Vérification des seuils d'alerte
+        function checkAlerts(metal, prevPrice) {
+            const cfg = alertsConfig[metal.id];
+            if (!cfg || !cfg.enabled) return;
+
+            const timeStr = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+            // Seuil d'achat franchi (ou atteint lors d'édition manuelle)
+            if (cfg.buy && metal.priceKg <= cfg.buy && (prevPrice > cfg.buy || prevPrice === null)) {
+                const entry = { type: 'BUY', metalId: metal.id, metalName: metal.name, price: metal.priceKg, threshold: cfg.buy, time: timeStr };
+                alertLogs.unshift(entry);
+                saveAlertLogs();
+                renderAlertLogs();
+                showToast(`Alerte ACHAT • ${metal.name}`, `${formatCHF(metal.priceKg)} CHF/kg (≤ ${formatCHF(cfg.buy)})`, 'BUY');
+            }
+
+            // Seuil de vente franchi
+            if (cfg.sell && metal.priceKg >= cfg.sell && (prevPrice < cfg.sell || prevPrice === null)) {
+                const entry = { type: 'SELL', metalId: metal.id, metalName: metal.name, price: metal.priceKg, threshold: cfg.sell, time: timeStr };
+                alertLogs.unshift(entry);
+                saveAlertLogs();
+                renderAlertLogs();
+                showToast(`Alerte VENTE • ${metal.name}`, `${formatCHF(metal.priceKg)} CHF/kg (≥ ${formatCHF(cfg.sell)})`, 'SELL');
+            }
+        }
+
+        // Graphique Chart.js
+        function initOrUpdateChart() {
+            const ctx = document.getElementById('metalsChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            let datasets = [];
+            const title = document.getElementById('chartTitle');
+            const subtitle = document.getElementById('chartSubtitle');
+            const badge = document.getElementById('chartPeriodBadge');
+            const tfLabel = TIMEFRAMES[currentTimeframe].label;
+            title.textContent = `Évolution sur ${tfLabel} (historique simulé cohérent)`;
+
+            if (currentChartMode === 'BASE100') {
+                subtitle.textContent = `Comparaison normalisée en base 100 (début de période = 100)`;
+                badge.textContent = tfLabel;
+                badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 tabular-nums';
+                datasets = metals.map(m => {
+                    const base = historyData.series[m.id][0];
+                    return {
+                        label: `${m.name} (${m.id})`,
+                        data: historyData.series[m.id].map(v => Number(((v / base) * 100).toFixed(2))),
+                        borderColor: m.color,
+                        backgroundColor: m.color + '20',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        tension: 0.3
+                    };
+                });
+            } else {
+                const m = metals.find(x => x.id === currentChartMode);
+                const pts = historyData.series[m.id];
+                const pctChange = ((pts[pts.length - 1] - pts[0]) / pts[0]) * 100;
+                const isUp = pctChange >= 0;
+                badge.textContent = `${formatPct(pctChange)} sur ${tfLabel}`;
+                badge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full border tabular-nums ${isUp ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/15 text-rose-400 border-rose-500/30'}`;
+                subtitle.textContent = `Évolution en CHF/kg — ${m.name} (${m.id})`;
+                datasets = [{
+                    label: `${m.name} (CHF/kg)`,
+                    data: pts,
+                    borderColor: m.color,
+                    backgroundColor: m.color + '22',
+                    borderWidth: 2.5,
+                    fill: true,
+                    pointRadius: 1,
+                    pointHoverRadius: 5,
+                    tension: 0.3
+                }];
+            }
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels: historyData.labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { color: '#cbd5e1', boxWidth: 10, usePointStyle: true, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            titleColor: '#f8fafc',
+                            bodyColor: '#cbd5e1',
+                            padding: 10,
+                            callbacks: {
+                                label: ctx => currentChartMode === 'BASE100'
+                                    ? `${ctx.dataset.label} : ${ctx.parsed.y.toFixed(2)}`
+                                    : `${ctx.dataset.label} : ${formatCHF(ctx.parsed.y)} CHF/kg`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: '#1e293b' },
+                            ticks: { color: '#64748b', maxTicksLimit: 8, font: { size: 10 } }
+                        },
+                        y: {
+                            grid: { color: '#1e293b' },
+                            ticks: {
+                                color: '#64748b',
+                                font: { size: 10 },
+                                callback: v => currentChartMode === 'BASE100' ? v.toFixed(1) : formatCHF(v, v < 50 ? 2 : 0)
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function setChartMode(mode) {
+            currentChartMode = mode;
+            document.querySelectorAll('.chart-tab').forEach(btn => {
+                if (btn.dataset.mode === mode) {
+                    btn.className = 'chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer bg-slate-800 text-white';
+                } else {
+                    btn.className = 'chart-tab px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200';
+                }
+            });
+            initOrUpdateChart();
+        }
+
+        function setTimeframe(tfKey) {
+            currentTimeframe = tfKey;
+            document.querySelectorAll('.tf-tab').forEach(btn => {
+                if (btn.dataset.tf === tfKey) {
+                    btn.className = 'tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer bg-amber-500/20 text-amber-400 border border-amber-500/30';
+                } else {
+                    btn.className = 'tf-tab px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer text-slate-400 hover:text-slate-200 border border-transparent';
+                }
+            });
+            historyData = generateHistory(tfKey);
+            initOrUpdateChart();
+        }
+
+        function simulateTick(isManual = false) {
+            metals.forEach(m => {
+                const prev = m.priceKg;
+                const pctMove = (Math.random() - 0.5) * 2 * m.volatility * (isManual ? 2.5 : 1);
+                m.priceKg = Math.max(0.01, Number((m.priceKg * (1 + pctMove)).toFixed(2)));
+                m.lastDirection = m.priceKg > prev ? 1 : (m.priceKg < prev ? -1 : 0);
+                // Mettre à jour le dernier point du graphique
+                historyData.series[m.id][historyData.series[m.id].length - 1] = m.priceKg;
+                checkAlerts(m, prev);
+            });
+            updateTimestamp();
+            renderAll(true);
+        }
+
+        function toggleSimulation() {
+            const btnText = document.getElementById('simBtnText');
+            const iconPlay = document.getElementById('simIconPlay');
+            const iconPause = document.getElementById('simIconPause');
+            const status = document.getElementById('statusIndicator');
+
+            if (simulationInterval) {
+                clearInterval(simulationInterval);
+                simulationInterval = null;
+                btnText.textContent = 'Démarrer la simulation';
+                iconPlay.classList.remove('hidden');
+                iconPause.classList.add('hidden');
+                status.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Simulation en pause`;
+                status.className = 'inline-flex items-center gap-1.5 text-amber-400 font-medium';
+            } else {
+                simulationInterval = setInterval(() => simulateTick(false), 2000);
+                btnText.textContent = 'Pause simulation';
+                iconPlay.classList.add('hidden');
+                iconPause.classList.remove('hidden');
+                status.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Flux simulé en direct`;
+                status.className = 'inline-flex items-center gap-1.5 text-emerald-400 font-medium';
+                simulateTick(false);
+            }
+        }
+
+        function resetReferencePrices() {
+            if (simulationInterval) toggleSimulation();
+            metals = REFERENCE_METALS.map(m => ({ ...m, initialPriceKg: m.priceKg, lastDirection: 0 }));
+            historyData = generateHistory(currentTimeframe);
+            const status = document.getElementById('statusIndicator');
+            status.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Mode Référence`;
+            updateTimestamp();
+            renderAll(true);
+        }
+
+        // Gestion de la modale
+        function openModal(metalId) {
+            activeModalMetalId = metalId;
+            const m = metals.find(x => x.id === metalId);
+            const cfg = alertsConfig[metalId];
+
+            document.getElementById('modalColorDot').style.background = m.color;
+            document.getElementById('modalTitle').textContent = `${m.name} (${m.id}) — Alertes & Cours`;
+            document.getElementById('modalCurrentPrice').value = m.priceKg.toFixed(2);
+            document.getElementById('modalAlertEnabled').checked = cfg.enabled;
+            document.getElementById('modalBuyThreshold').value = cfg.buy || '';
+            document.getElementById('modalSellThreshold').value = cfg.sell || '';
+
+            const modal = document.getElementById('alertModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('alertModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            activeModalMetalId = null;
+        }
+
+        function applyManualPrice() {
+            if (!activeModalMetalId) return;
+            const val = parseFloat(document.getElementById('modalCurrentPrice').value);
+            if (isNaN(val) || val <= 0) return;
+
+            const m = metals.find(x => x.id === activeModalMetalId);
+            const prev = m.priceKg;
+            m.priceKg = Number(val.toFixed(2));
+            m.lastDirection = m.priceKg > prev ? 1 : (m.priceKg < prev ? -1 : 0);
+            historyData.series[m.id][historyData.series[m.id].length - 1] = m.priceKg;
+
+            checkAlerts(m, prev);
+            updateTimestamp();
+            renderAll(true);
+        }
+
+        function saveAlertSettings() {
+            if (!activeModalMetalId) return;
+            const enabled = document.getElementById('modalAlertEnabled').checked;
+            const buyVal = parseFloat(document.getElementById('modalBuyThreshold').value);
+            const sellVal = parseFloat(document.getElementById('modalSellThreshold').value);
+
+            alertsConfig[activeModalMetalId] = {
+                enabled,
+                buy: isNaN(buyVal) ? null : buyVal,
+                sell: isNaN(sellVal) ? null : sellVal
+            };
+            saveAlerts();
+
+            const m = metals.find(x => x.id === activeModalMetalId);
+            if (enabled) checkAlerts(m, null);
+
+            renderCards();
+            closeModal();
+        }
+
+        function renderAll(updateChart = false) {
+            renderCards();
+            renderSummaryTable();
+            updateCalculator();
+            renderAlertLogs();
+            if (updateChart) initOrUpdateChart();
+        }
+
+        // Initialisation au chargement de la page
+        window.onload = function() {
+            updateTimestamp();
+            renderAll(true);
+        };
+    </script>
+</body>
+</html>
