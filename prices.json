@@ -1,0 +1,26 @@
+{
+  "updated_at": "2026-12-30T00:28:53Z",
+  "usd_chf": 0.8677,
+  "metals": {
+    "gold": {
+      "price": 99154.39,
+      "change": -1.35
+    },
+    "silver": {
+      "price": 1151.98,
+      "change": -0.62
+    },
+    "platinum": {
+      "price": 38574.92,
+      "change": 1.12
+    },
+    "palladium": {
+      "price": 25566.9,
+      "change": 0.66
+    },
+    "copper": {
+      "price": 10.386,
+      "change": 0.64
+    }
+  }
+}
