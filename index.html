@@ -621,7 +621,36 @@
       renderChart();
     }
 
-    document.addEventListener('DOMContentLoaded', refreshAll);
+    async function loadLivePrices() {
+      try {
+        const res = await fetch('./prices.json?t=' + Date.now());
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.metals) {
+          Object.entries(data.metals).forEach(([key, val]) => {
+            if (metals[key] && typeof val.price === 'number') {
+              metals[key].price = val.price;
+              metals[key].change = val.change ?? metals[key].change;
+            }
+          });
+          savePrices();
+          const dt = new Date(data.updated_at);
+          const subtitle = document.querySelector('header p');
+          if (subtitle && !isNaN(dt)) {
+            subtitle.textContent = `Cours réels (CHF/kg) • Mis à jour le ${dt.toLocaleDateString('fr-CH')} à ${dt.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })} • USD/CHF ${data.usd_chf}`;
+          }
+          refreshAll();
+        }
+      } catch (e) {
+        console.warn('Chargement de prices.json impossible, utilisation du cache local.', e);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      refreshAll();
+      loadLivePrices();
+    });
+
   </script>
 </body>
 </html>
