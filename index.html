@@ -1,4 +1,4 @@
-     <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr" class="dark">
 <head>
   <meta charset="UTF-8" />
@@ -134,8 +134,8 @@
       <div class="relative h-64 sm:h-80 w-full">
         <canvas id="historyChart"></canvas>
       </div>
-      <p class="text-[11px] text-slate-500 mt-3">
-        Note : Les séries historiques et les cours affichés sont simulés à des fins de suivi et de test en local (aucune clé API requise).
+      <p id="chartSourceNote" class="text-[11px] text-slate-500 mt-3">
+        Chargement des données historiques depuis prices.json...
       </p>
     </section>
 
@@ -273,6 +273,7 @@
     let selectedMetal = 'gold';
     let simInterval = null;
     let historyChart = null;
+    let realHistory = null;
 
     function loadPrices() {
       try {
@@ -407,22 +408,42 @@
       return labels;
     }
 
+    function formatDateLabel(dateStr, rangeKey) {
+      const dt = new Date(dateStr);
+      if (isNaN(dt)) return dateStr;
+      if (rangeKey === '30d' || rangeKey === '3m' || rangeKey === '6m') {
+        return dt.toLocaleDateString('fr-CH', { day: '2-digit', month: 'short' });
+      }
+      if (rangeKey === '1y') {
+        return dt.toLocaleDateString('fr-CH', { month: 'short', year: '2-digit' });
+      }
+      return dt.getFullYear().toString();
+    }
+
     function renderChart() {
       const canvas = document.getElementById('historyChart');
-      if (!canvas) return;
-      if (typeof Chart === 'undefined') {
-        document.getElementById('periodPerf').textContent = 'Graphique indisponible (Chart.js bloqué)';
-        return;
-      }
+      if (!canvas || typeof Chart === 'undefined') return;
 
-      const labels = generateLabels(currentRange);
+      const periodData = realHistory && realHistory[currentRange] ? realHistory[currentRange] : null;
+      const sourceNote = document.getElementById('chartSourceNote');
+      let labels = [];
       let datasets = [];
 
       if (currentChartMode === 'chf') {
-        const vals = generateSeries(selectedMetal, currentRange);
+        let vals = [];
+        if (periodData && periodData[selectedMetal] && periodData[selectedMetal].values.length > 0) {
+          labels = periodData[selectedMetal].dates.map(d => formatDateLabel(d, currentRange));
+          vals = periodData[selectedMetal].values;
+          if (sourceNote) sourceNote.textContent = 'Source : Données historiques réelles issues de prices.json (Yahoo Finance, converties en CHF/kg au taux USD/CHF actuel).';
+        } else {
+          labels = generateLabels(currentRange);
+          vals = generateSeries(selectedMetal, currentRange);
+          if (sourceNote) sourceNote.textContent = 'Note : Historique réel absent dans prices.json pour cette période (affichage d\'une courbe estimée en secours).';
+        }
+
         const start = vals[0];
         const end = vals[vals.length - 1];
-        const perf = ((end - start) / start) * 100;
+        const perf = start ? ((end - start) / start) * 100 : 0;
         const perfEl = document.getElementById('periodPerf');
         perfEl.textContent = `${perf >= 0 ? '+' : ''}${perf.toFixed(1)}% (${RANGE_CONFIG[currentRange].label})`;
         perfEl.className = `font-semibold ${perf >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
@@ -433,26 +454,47 @@
           borderColor: metals[selectedMetal].color,
           backgroundColor: `${metals[selectedMetal].color}22`,
           fill: true,
-          tension: 0.3,
+          tension: 0.25,
           pointRadius: 0,
           borderWidth: 2
         }];
       } else {
         document.getElementById('periodPerf').textContent = `Comparaison Base 100 (${RANGE_CONFIG[currentRange].label})`;
         document.getElementById('periodPerf').className = 'font-semibold text-amber-400';
-        datasets = Object.entries(metals).map(([key, m]) => {
-          const raw = generateSeries(key, currentRange);
-          const base = raw[0];
-          return {
-            label: m.name,
-            data: raw.map(v => (v / base) * 100),
-            borderColor: m.color,
-            fill: false,
-            tension: 0.3,
-            pointRadius: 0,
-            borderWidth: 2
-          };
-        });
+
+        if (periodData && periodData.gold && periodData.gold.values.length > 0) {
+          labels = periodData.gold.dates.map(d => formatDateLabel(d, currentRange));
+          datasets = Object.entries(metals).map(([key, m]) => {
+            const raw = periodData[key] && periodData[key].values.length > 0 ? periodData[key].values : generateSeries(key, currentRange);
+            const base = raw[0] || 1;
+            return {
+              label: m.name,
+              data: raw.map(v => (v / base) * 100),
+              borderColor: m.color,
+              fill: false,
+              tension: 0.25,
+              pointRadius: 0,
+              borderWidth: 2
+            };
+          });
+          if (sourceNote) sourceNote.textContent = 'Source : Données historiques réelles issues de prices.json (Yahoo Finance, base 100).';
+        } else {
+          labels = generateLabels(currentRange);
+          datasets = Object.entries(metals).map(([key, m]) => {
+            const raw = generateSeries(key, currentRange);
+            const base = raw[0] || 1;
+            return {
+              label: m.name,
+              data: raw.map(v => (v / base) * 100),
+              borderColor: m.color,
+              fill: false,
+              tension: 0.25,
+              pointRadius: 0,
+              borderWidth: 2
+            };
+          });
+          if (sourceNote) sourceNote.textContent = 'Note : Historique réel absent dans prices.json pour cette période (affichage d\'une courbe estimée en secours).';
+        }
       }
 
       if (historyChart) historyChart.destroy();
@@ -634,6 +676,9 @@
             }
           });
           savePrices();
+          if (data.history) {
+            realHistory = data.history;
+          }
           const dt = new Date(data.updated_at);
           const subtitle = document.querySelector('header p');
           if (subtitle && !isNaN(dt)) {
@@ -650,7 +695,6 @@
       refreshAll();
       loadLivePrices();
     });
-
   </script>
 </body>
 </html>
