@@ -1,4 +1,4 @@
-      <!DOCTYPE html>
+     <!DOCTYPE html>
 <html lang="fr" class="dark">
 <head>
   <meta charset="UTF-8" />
@@ -61,4 +61,567 @@
   <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0b0f19]/90 backdrop-blur">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
-        <h1 class="
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          Tableau de Bord Métaux (CHF/kg)
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+          Suivi Or, Argent, Platine, Palladium &amp; Cuivre • Alertes locales persistantes
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="toggleSimBtn" onclick="toggleSimulation()" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition">
+          ▶ Lancer simulation
+        </button>
+        <button onclick="resetData()" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 transition">
+          Réinitialiser
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+    <!-- Bannière d'alertes déclenchées -->
+    <div id="triggeredBanner" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-amber-300">Alertes déclenchées</h2>
+          <ul id="triggeredList" class="mt-1.5 space-y-1 text-xs text-amber-100/90"></ul>
+        </div>
+        <button onclick="clearTriggeredAlerts()" class="text-xs text-amber-300 hover:text-amber-200 underline">
+          Effacer
+        </button>
+      </div>
+    </div>
+
+    <!-- Cartes des 5 métaux -->
+    <section>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4" id="metalCards"></div>
+    </section>
+
+    <!-- Graphique historique -->
+    <section class="glass-card rounded-2xl p-4 sm:p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-5">
+        <div>
+          <h2 class="text-base sm:text-lg font-semibold text-white">Évolution historique</h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Performance sur la période : <span id="periodPerf" class="font-semibold text-emerald-400">--</span>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Mode affichage -->
+          <div class="inline-flex rounded-lg bg-slate-900 p-1 border border-slate-800">
+            <button id="modeChfBtn" onclick="setChartMode('chf')" class="px-2.5 py-1 rounded text-xs font-medium bg-slate-700 text-white">CHF/kg</button>
+            <button id="modeBaseBtn" onclick="setChartMode('base100')" class="px-2.5 py-1 rounded text-xs font-medium text-slate-400 hover:text-white">Base 100</button>
+          </div>
+          <!-- Sélecteur de durée -->
+          <div class="flex flex-wrap gap-1 rounded-lg bg-slate-900 p-1 border border-slate-800" id="rangeSelector">
+            <button onclick="setRange('30d')" data-range="30d" class="range-btn active px-2.5 py-1 rounded text-xs text-slate-300 hover:text-white transition">30j</button>
+            <button onclick="setRange('3m')" data-range="3m" class="range-btn px-2.5 py-1 rounded text-xs text-slate-300 hover:text-white transition">3 mois</button>
+            <button onclick="setRange('6m')" data-range="6m" class="range-btn px-2.5 py-1 rounded text-xs text-slate-300 hover:text-white transition">6 mois</button>
+            <button onclick="setRange('1y')" data-range="1y" class="range-btn px-2.5 py-1 rounded text-xs text-slate-300 hover:text-white transition">1 an</button>
+            <button onclick="setRange('5y')" data-range="5y" class="range-btn px-2.5 py-1 rounded text-xs text-slate-300 hover:text-white transition">5 ans</button>
+            <button onclick="setRange('10y')" data-range="10y" class="range-btn px-2.5 py-1 rounded text-xs text-slate-300 hover:text-white transition">10 ans</button>
+            <button onclick="setRange('20y')" data-range="20y" class="range-btn px-2.5 py-1 rounded text-xs text-slate-300 hover:text-white transition">20 ans</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filtre métal pour le mode CHF/kg -->
+      <div class="flex flex-wrap gap-2 mb-4" id="metalTabs"></div>
+
+      <div class="relative h-64 sm:h-80 w-full">
+        <canvas id="historyChart"></canvas>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-3">
+        Note : Les séries historiques et les cours affichés sont simulés à des fins de suivi et de test en local (aucune clé API requise).
+      </p>
+    </section>
+
+    <!-- Grille Alertes + Calculateur -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- Gestion des Alertes -->
+      <section class="glass-card rounded-2xl p-4 sm:p-6">
+        <h2 class="text-base sm:text-lg font-semibold text-white mb-1">Alertes de prix (CHF/kg)</h2>
+        <p class="text-xs text-slate-400 mb-4">Sauvegardées automatiquement dans votre navigateur.</p>
+
+        <form onsubmit="addAlert(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 mb-5">
+          <select id="alertMetal" class="sm:col-span-4 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+            <option value="gold">Or</option>
+            <option value="silver">Argent</option>
+            <option value="platinum">Platine</option>
+            <option value="palladium">Palladium</option>
+            <option value="copper">Cuivre</option>
+          </select>
+          <select id="alertCondition" class="sm:col-span-3 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+            <option value="below">Sous (≤)</option>
+            <option value="above">Au-dessus (≥)</option>
+          </select>
+          <input id="alertPrice" type="number" step="0.01" required placeholder="Prix CHF/kg" class="sm:col-span-3 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+          <button type="submit" class="sm:col-span-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs py-2 transition">
+            Ajouter
+          </button>
+        </form>
+
+        <div id="alertsList" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+      </section>
+
+      <!-- Calculateur d'enveloppe / Ajustement manuel -->
+      <section class="glass-card rounded-2xl p-4 sm:p-6 space-y-5">
+        <div>
+          <h2 class="text-base sm:text-lg font-semibold text-white mb-1">Calculateur d'enveloppe</h2>
+          <p class="text-xs text-slate-400 mb-3">Convertissez un budget en poids estimé au cours actuel.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Budget (CHF)</label>
+              <input id="calcBudget" type="number" value="10000" min="1" oninput="updateCalculator()" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Métal</label>
+              <select id="calcMetal" onchange="updateCalculator()" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+                <option value="gold">Or</option>
+                <option value="silver">Argent</option>
+                <option value="platinum">Platine</option>
+                <option value="palladium">Palladium</option>
+                <option value="copper">Cuivre</option>
+              </select>
+            </div>
+          </div>
+          <div class="mt-3 rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex items-center justify-between">
+            <div>
+              <div class="text-[11px] text-slate-400">Quantité estimée</div>
+              <div id="calcResultKg" class="text-lg font-bold text-amber-400">-- kg</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] text-slate-400">Équivalent en onces troy</div>
+              <div id="calcResultOz" class="text-sm font-semibold text-slate-200">-- oz</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-800 pt-4">
+          <h3 class="text-xs font-semibold text-slate-300 mb-2">Ajuster un cours manuellement (CHF/kg)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <select id="manualMetal" class="sm:col-span-5 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-white">
+              <option value="gold">Or</option>
+              <option value="silver">Argent</option>
+              <option value="platinum">Platine</option>
+              <option value="palladium">Palladium</option>
+              <option value="copper">Cuivre</option>
+            </select>
+            <input id="manualPrice" type="number" step="0.01" placeholder="Nouveau cours" class="sm:col-span-4 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-white" />
+            <button onclick="applyManualPrice()" class="sm:col-span-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-medium py-1.5 transition">
+              Mettre à jour
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Tableau récapitulatif CHF/once -->
+    <section class="glass-card rounded-2xl p-4 sm:p-6">
+      <h2 class="text-base font-semibold text-white mb-3">Synthèse des cours (CHF/kg &amp; CHF/once troy)</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400">
+              <th class="py-2 pr-4 font-medium">Métal</th>
+              <th class="py-2 pr-4 font-medium text-right">Cours (CHF/kg)</th>
+              <th class="py-2 pr-4 font-medium text-right">Cours (CHF/g)</th>
+              <th class="py-2 pr-4 font-medium text-right">Cours (CHF/oz)</th>
+              <th class="py-2 font-medium text-right">Var. 24h</th>
+            </tr>
+          </thead>
+          <tbody id="summaryTableBody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const OZ_IN_KG = 32.1507466;
+    const STORAGE_KEY_PRICES = 'metals_dashboard_prices_v1';
+    const STORAGE_KEY_ALERTS = 'metals_dashboard_alerts_v1';
+
+    const DEFAULT_METALS = {
+      gold: { name: 'Or', symbol: 'XAU', color: '#f59e0b', price: 104200, change: 0.42 },
+      silver: { name: 'Argent', symbol: 'XAG', color: '#94a3b8', price: 1280, change: -0.35 },
+      platinum: { name: 'Platine', symbol: 'XPT', color: '#cbd5e1', price: 29800, change: 0.18 },
+      palladium: { name: 'Palladium', symbol: 'XPD', color: '#38bdf8', price: 27400, change: -0.62 },
+      copper: { name: 'Cuivre', symbol: 'HG', color: '#d97706', price: 8.65, change: 0.25 }
+    };
+
+    const RANGE_CONFIG = {
+      '30d': { points: 30, label: '30 jours', volatility: 0.012, drift: { gold: 0.02, silver: 0.03, platinum: 0.01, palladium: -0.01, copper: 0.015 } },
+      '3m': { points: 36, label: '3 mois', volatility: 0.022, drift: { gold: 0.05, silver: 0.07, platinum: 0.02, palladium: -0.03, copper: 0.03 } },
+      '6m': { points: 48, label: '6 mois', volatility: 0.03, drift: { gold: 0.11, silver: 0.14, platinum: 0.05, palladium: -0.06, copper: 0.06 } },
+      '1y': { points: 52, label: '1 an', volatility: 0.04, drift: { gold: 0.22, silver: 0.25, platinum: 0.08, palladium: -0.10, copper: 0.09 } },
+      '5y': { points: 60, label: '5 ans', volatility: 0.06, drift: { gold: 0.72, silver: 0.55, platinum: 0.18, palladium: -0.22, copper: 0.42 } },
+      '10y': { points: 60, label: '10 ans', volatility: 0.08, drift: { gold: 1.45, silver: 0.95, platinum: 0.12, palladium: 0.45, copper: 0.75 } },
+      '20y': { points: 60, label: '20 ans', volatility: 0.11, drift: { gold: 3.80, silver: 2.10, platinum: 0.35, palladium: 2.40, copper: 1.65 } }
+    };
+
+    let metals = loadPrices();
+    let alerts = loadAlerts();
+    let triggeredAlerts = [];
+    let currentRange = '30d';
+    let currentChartMode = 'chf';
+    let selectedMetal = 'gold';
+    let simInterval = null;
+    let historyChart = null;
+
+    function loadPrices() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_PRICES));
+        if (saved && saved.gold) return saved;
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_METALS));
+    }
+
+    function savePrices() {
+      localStorage.setItem(STORAGE_KEY_PRICES, JSON.stringify(metals));
+    }
+
+    function loadAlerts() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_ALERTS));
+        if (Array.isArray(saved)) return saved;
+      } catch (e) {}
+      return [
+        { id: 1, metal: 'gold', condition: 'below', price: 100000 },
+        { id: 2, metal: 'silver', condition: 'above', price: 1400 }
+      ];
+    }
+
+    function saveAlerts() {
+      localStorage.setItem(STORAGE_KEY_ALERTS, JSON.stringify(alerts));
+    }
+
+    function fmtCHF(value) {
+      if (value >= 100) {
+        return new Intl.NumberFormat('fr-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) + ' CHF';
+      }
+      return new Intl.NumberFormat('fr-CH', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value) + ' CHF';
+    }
+
+    function renderCards() {
+      const container = document.getElementById('metalCards');
+      container.innerHTML = Object.entries(metals).map(([key, m]) => {
+        const isPos = m.change >= 0;
+        const ozPrice = m.price / OZ_IN_KG;
+        return `
+          <div class="glass-card rounded-xl p-4 flex flex-col justify-between cursor-pointer hover:border-amber-500/50 transition ${selectedMetal === key ? 'border-amber-500/60' : ''}" onclick="selectMetal('${key}')">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${m.color}"></span>
+                <span class="font-semibold text-sm text-white">${m.name}</span>
+              </div>
+              <span class="text-[11px] font-mono text-slate-400">${m.symbol}</span>
+            </div>
+            <div class="text-lg font-bold text-white tracking-tight">${fmtCHF(m.price)}<span class="text-[11px] font-normal text-slate-400"> /kg</span></div>
+            <div class="flex items-center justify-between mt-2 text-xs">
+              <span class="text-slate-400">${fmtCHF(ozPrice)} /oz</span>
+              <span class="font-medium ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${m.change.toFixed(2)}%</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSummaryTable() {
+      const tbody = document.getElementById('summaryTableBody');
+      tbody.innerHTML = Object.entries(metals).map(([key, m]) => {
+        const isPos = m.change >= 0;
+        const gPrice = m.price / 1000;
+        const ozPrice = m.price / OZ_IN_KG;
+        return `
+          <tr>
+            <td class="py-2.5 pr-4 font-medium text-white flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" style="background-color: ${m.color}"></span>
+              ${m.name} <span class="text-xs text-slate-500 font-mono">(${m.symbol})</span>
+            </td>
+            <td class="py-2.5 pr-4 text-right font-semibold text-white">${fmtCHF(m.price)}</td>
+            <td class="py-2.5 pr-4 text-right text-slate-300">${fmtCHF(gPrice)}</td>
+            <td class="py-2.5 pr-4 text-right text-slate-300">${fmtCHF(ozPrice)}</td>
+            <td class="py-2.5 text-right font-medium ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${m.change.toFixed(2)}%</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderMetalTabs() {
+      const container = document.getElementById('metalTabs');
+      if (currentChartMode === 'base100') {
+        container.innerHTML = '<span class="text-xs text-slate-400">Comparaison multi-métaux en Base 100 (début de période = 100)</span>';
+        return;
+      }
+      container.innerHTML = Object.entries(metals).map(([key, m]) => `
+        <button onclick="selectMetal('${key}')" class="metal-tab px-3 py-1 rounded-full text-xs border border-slate-700 text-slate-300 hover:text-white transition ${selectedMetal === key ? 'active' : ''}">
+          ${m.name}
+        </button>
+      `).join('');
+    }
+
+    function generateSeries(key, rangeKey) {
+      const cfg = RANGE_CONFIG[rangeKey];
+      const endPrice = metals[key].price;
+      const totalDrift = cfg.drift[key] || 0.05;
+      const startPrice = endPrice / (1 + totalDrift);
+      const pts = cfg.points;
+      const values = [];
+      let seed = key.charCodeAt(0) * 13 + pts * 7;
+      for (let i = 0; i < pts; i++) {
+        seed = (seed * 9301 + 49297) % 233280;
+        const rnd = (seed / 233280) - 0.5;
+        const progress = i / (pts - 1);
+        const trend = startPrice + (endPrice - startPrice) * progress;
+        const wave = Math.sin(progress * Math.PI * 3.5) * cfg.volatility * 0.5;
+        const noise = i === pts - 1 ? 0 : rnd * cfg.volatility + wave;
+        values.push(Math.max(0.01, trend * (1 + noise)));
+      }
+      values[values.length - 1] = endPrice;
+      return values;
+    }
+
+    function generateLabels(rangeKey) {
+      const cfg = RANGE_CONFIG[rangeKey];
+      const pts = cfg.points;
+      const labels = [];
+      const now = new Date();
+      const daysMap = { '30d': 30, '3m': 90, '6m': 180, '1y': 365, '5y': 1825, '10y': 3650, '20y': 7300 };
+      const totalDays = daysMap[rangeKey];
+      for (let i = 0; i < pts; i++) {
+        const d = new Date(now.getTime() - ((pts - 1 - i) / (pts - 1)) * totalDays * 86400000);
+        if (rangeKey === '30d' || rangeKey === '3m' || rangeKey === '6m') {
+          labels.push(d.toLocaleDateString('fr-CH', { day: '2-digit', month: 'short' }));
+        } else if (rangeKey === '1y') {
+          labels.push(d.toLocaleDateString('fr-CH', { month: 'short', year: '2-digit' }));
+        } else {
+          labels.push(d.getFullYear().toString());
+        }
+      }
+      return labels;
+    }
+
+    function renderChart() {
+      const canvas = document.getElementById('historyChart');
+      if (!canvas) return;
+      if (typeof Chart === 'undefined') {
+        document.getElementById('periodPerf').textContent = 'Graphique indisponible (Chart.js bloqué)';
+        return;
+      }
+
+      const labels = generateLabels(currentRange);
+      let datasets = [];
+
+      if (currentChartMode === 'chf') {
+        const vals = generateSeries(selectedMetal, currentRange);
+        const start = vals[0];
+        const end = vals[vals.length - 1];
+        const perf = ((end - start) / start) * 100;
+        const perfEl = document.getElementById('periodPerf');
+        perfEl.textContent = `${perf >= 0 ? '+' : ''}${perf.toFixed(1)}% (${RANGE_CONFIG[currentRange].label})`;
+        perfEl.className = `font-semibold ${perf >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+        datasets = [{
+          label: `${metals[selectedMetal].name} (CHF/kg)`,
+          data: vals,
+          borderColor: metals[selectedMetal].color,
+          backgroundColor: `${metals[selectedMetal].color}22`,
+          fill: true,
+          tension: 0.3,
+          pointRadius: 0,
+          borderWidth: 2
+        }];
+      } else {
+        document.getElementById('periodPerf').textContent = `Comparaison Base 100 (${RANGE_CONFIG[currentRange].label})`;
+        document.getElementById('periodPerf').className = 'font-semibold text-amber-400';
+        datasets = Object.entries(metals).map(([key, m]) => {
+          const raw = generateSeries(key, currentRange);
+          const base = raw[0];
+          return {
+            label: m.name,
+            data: raw.map(v => (v / base) * 100),
+            borderColor: m.color,
+            fill: false,
+            tension: 0.3,
+            pointRadius: 0,
+            borderWidth: 2
+          };
+        });
+      }
+
+      if (historyChart) historyChart.destroy();
+      historyChart = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } } }
+          },
+          scales: {
+            x: { grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { color: '#94a3b8', maxTicksLimit: 8 } },
+            y: { grid: { color: 'rgba(148, 163, 184, 0.08)' }, ticks: { color: '#94a3b8' } }
+          }
+        }
+      });
+    }
+
+    function setRange(rangeKey) {
+      currentRange = rangeKey;
+      document.querySelectorAll('.range-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.range === rangeKey);
+      });
+      renderChart();
+    }
+
+    function setChartMode(mode) {
+      currentChartMode = mode;
+      document.getElementById('modeChfBtn').className = mode === 'chf' ? 'px-2.5 py-1 rounded text-xs font-medium bg-slate-700 text-white' : 'px-2.5 py-1 rounded text-xs font-medium text-slate-400 hover:text-white';
+      document.getElementById('modeBaseBtn').className = mode === 'base100' ? 'px-2.5 py-1 rounded text-xs font-medium bg-slate-700 text-white' : 'px-2.5 py-1 rounded text-xs font-medium text-slate-400 hover:text-white';
+      renderMetalTabs();
+      renderChart();
+    }
+
+    function selectMetal(key) {
+      selectedMetal = key;
+      renderCards();
+      renderMetalTabs();
+      renderChart();
+    }
+
+    function renderAlerts() {
+      const container = document.getElementById('alertsList');
+      if (alerts.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500">Aucune alerte configurée.</p>';
+        return;
+      }
+      container.innerHTML = alerts.map(a => {
+        const m = metals[a.metal];
+        const triggered = a.condition === 'below' ? m.price <= a.price : m.price >= a.price;
+        return `
+          <div class="flex items-center justify-between rounded-lg border ${triggered ? 'border-amber-500/60 bg-amber-500/10' : 'border-slate-800 bg-slate-900/70'} px-3 py-2 text-xs">
+            <div>
+              <span class="font-semibold text-white">${m.name}</span>
+              <span class="text-slate-400"> ${a.condition === 'below' ? '≤' : '≥'} </span>
+              <span class="font-medium text-amber-300">${fmtCHF(a.price)}/kg</span>
+              ${triggered ? '<span class="ml-2 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-semibold text-[10px]">ATTEINT</span>' : ''}
+            </div>
+            <button onclick="deleteAlert(${a.id})" class="text-slate-400 hover:text-rose-400 transition">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addAlert(e) {
+      e.preventDefault();
+      const metal = document.getElementById('alertMetal').value;
+      const condition = document.getElementById('alertCondition').value;
+      const price = parseFloat(document.getElementById('alertPrice').value);
+      if (isNaN(price) || price <= 0) return;
+      alerts.push({ id: Date.now(), metal, condition, price });
+      saveAlerts();
+      document.getElementById('alertPrice').value = '';
+      checkAlerts();
+      renderAlerts();
+    }
+
+    function deleteAlert(id) {
+      alerts = alerts.filter(a => a.id !== id);
+      saveAlerts();
+      renderAlerts();
+    }
+
+    function checkAlerts() {
+      const hits = [];
+      alerts.forEach(a => {
+        const m = metals[a.metal];
+        if ((a.condition === 'below' && m.price <= a.price) || (a.condition === 'above' && m.price >= a.price)) {
+          hits.push(`${m.name} est à ${fmtCHF(m.price)}/kg (seuil ${a.condition === 'below' ? '≤' : '≥'} ${fmtCHF(a.price)})`);
+        }
+      });
+      triggeredAlerts = hits;
+      const banner = document.getElementById('triggeredBanner');
+      const list = document.getElementById('triggeredList');
+      if (hits.length > 0) {
+        banner.classList.remove('hidden');
+        list.innerHTML = hits.map(h => `<li>• ${h}</li>`).join('');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function clearTriggeredAlerts() {
+      document.getElementById('triggeredBanner').classList.add('hidden');
+    }
+
+    function updateCalculator() {
+      const budget = parseFloat(document.getElementById('calcBudget').value) || 0;
+      const key = document.getElementById('calcMetal').value;
+      const price = metals[key].price;
+      const kg = budget / price;
+      const oz = kg * OZ_IN_KG;
+      document.getElementById('calcResultKg').textContent = `${kg.toFixed(kg < 1 ? 4 : 2)} kg`;
+      document.getElementById('calcResultOz').textContent = `${oz.toFixed(2)} oz`;
+    }
+
+    function applyManualPrice() {
+      const key = document.getElementById('manualMetal').value;
+      const val = parseFloat(document.getElementById('manualPrice').value);
+      if (isNaN(val) || val <= 0) return;
+      const old = metals[key].price;
+      metals[key].change = ((val - old) / old) * 100;
+      metals[key].price = val;
+      savePrices();
+      document.getElementById('manualPrice').value = '';
+      refreshAll();
+    }
+
+    function toggleSimulation() {
+      const btn = document.getElementById('toggleSimBtn');
+      if (simInterval) {
+        clearInterval(simInterval);
+        simInterval = null;
+        btn.textContent = '▶ Lancer simulation';
+        return;
+      }
+      btn.textContent = '⏸ Pause simulation';
+      simInterval = setInterval(() => {
+        Object.values(metals).forEach(m => {
+          const delta = (Math.random() - 0.5) * 0.014;
+          m.price = Math.max(0.05, m.price * (1 + delta));
+          m.change = delta * 100;
+        });
+        savePrices();
+        refreshAll();
+      }, 2500);
+    }
+
+    function resetData() {
+      if (simInterval) toggleSimulation();
+      metals = JSON.parse(JSON.stringify(DEFAULT_METALS));
+      savePrices();
+      refreshAll();
+    }
+
+    function refreshAll() {
+      renderCards();
+      renderSummaryTable();
+      renderMetalTabs();
+      renderAlerts();
+      checkAlerts();
+      updateCalculator();
+      renderChart();
+    }
+
+    document.addEventListener('DOMContentLoaded', refreshAll);
+  </script>
+</body>
+</html>
